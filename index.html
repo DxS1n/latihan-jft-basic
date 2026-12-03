@@ -87,7 +87,7 @@ code{background:var(--red-soft);padding:1px 6px;border-radius:4px}
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script>
 // ====== PENGATURAN ======
-var LPK_NAME = "AKAMARU"; // ganti dengan nama LPK
+var LPK_NAME = "Nama LPK Anda"; // ganti dengan nama LPK
 var FIREBASE_CONFIG = {apiKey:"AIzaSyAeg7_J99cP8TcosS-6QzH79j9uFxNGs3s", authDomain:"jft-test-f8e88.firebaseapp.com", projectId:"jft-test-f8e88", appId:"1:450052692620:web:79663d25f60e386c8079a9"};
 var ADMIN_NAME = "admin"; // harus sama dengan email admin di Rules (admin@jft.app)
 var DEFAULT_DURATION = 120; // menit, maksimal 125
@@ -614,10 +614,10 @@ function editExam(e){
   +'<textarea class="inp" id="mp" style="height:90px;font-family:inherit;font-size:1rem;margin-top:8px" placeholder="Tempel teks cerita di sini (boleh kosong kalau hanya untuk audio atau gambar bersama)"></textarea>'
   +'<button class="btn ghost sm" id="pm" style="margin-top:8px">Pasang ke soal</button>'
   +'<label class="lab">Lampirkan gambar atau audio</label>'
-  +'<div class="row"><input class="inp" id="qn" placeholder="No. soal atau nama bacaan" style="width:230px"><input id="fi" type="file" accept="image/*,audio/*"></div>'
+  +'<div class="row"><input class="inp" id="qn" placeholder="No. soal atau nama bacaan" style="width:230px"><input id="fi" type="file" accept="image/*,audio/*,.mp3,.m4a,.wav,.ogg,.png,.jpg,.jpeg,.webp"></div>'
   +'<button class="btn ghost sm" id="up" style="margin-top:8px">Unggah dan lampirkan</button>'
   +'<label class="lab">Unggah banyak file sekaligus</label><p class="hint" style="margin:0 0 6px">Beri nama file sesuai nomor soal, mis. 01.mp3, 02.mp3, 05.png. Audio dan gambar dipasang otomatis ke soal bernomor itu.</p>'
-  +'<input id="fm" type="file" multiple accept="image/*,audio/*"><br><button class="btn ghost sm" id="ub" style="margin-top:8px">Unggah semua</button>'
+  +'<input id="fm" type="file" multiple accept="image/*,audio/*,.mp3,.m4a,.wav,.ogg,.png,.jpg,.jpeg,.webp"><br><button class="btn ghost sm" id="ub" style="margin-top:8px">Unggah semua</button>'
   +'<label class="lab">Hapus soal dari daftar</label><div class="row"><input class="inp" id="dn" placeholder="No. soal, mis. 5 atau 5-8" style="width:220px"><button class="btn ghost sm" id="dq">Hapus soal</button></div>'
   +'<p class="msg" id="msg" role="alert"></p><button class="btn" id="sv">Simpan ujian</button>'+(e?'<button class="btn ghost" id="dx" style="margin-top:18px;border-color:#8a1c14;color:#8a1c14">Hapus ujian ini</button>':''),adminExams);
   $("ti").value=e?e.title:"";$("du").value=e?e.duration:DEFAULT_DURATION;$("sc").value=e&&e.scheme?e.scheme:"";$("fd").value=e&&e.folder?e.folder:"Lainnya";
