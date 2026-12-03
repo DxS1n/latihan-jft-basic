@@ -57,6 +57,12 @@ h1{font-size:1.6rem;margin:0 0 8px}
 .lab{display:block;font-weight:700;margin:12px 0 4px}
 .inp{width:100%;font:inherit;color:var(--ink);background:#fff;border:2px solid var(--line);border-radius:10px;padding:12px 14px}
 textarea.inp{font-family:ui-monospace,Menlo,monospace;font-size:.8rem;height:300px}
+.tabs{display:flex;gap:6px;margin:0 0 12px;overflow-x:auto}
+.tab{flex:1 0 auto;white-space:nowrap;font:inherit;padding:8px 12px;border:2px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);cursor:pointer;font-size:.85rem}
+.tab.on{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.dot.flag{position:relative}
+.dot.flag::after{content:"";position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;background:#f0932b}
+.audbox{display:flex;align-items:center;gap:10px;margin:0 0 14px;flex-wrap:wrap}
 .pwbox{position:relative}
 .pwbox .inp{padding-right:52px}
 .eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;padding:8px;color:var(--mute);cursor:pointer;display:flex;border-radius:8px}
@@ -352,24 +358,26 @@ function passHtml(tx){
 }
 function matHtml(o){
   if(!o)return "";var h="";
-  if(o.audio){var s=srcOf(o.audio);h+=s?'<audio controls preload="auto" src="'+esc(s)+'" style="width:100%;margin:0 0 14px"></audio>':'<p class="hint">Audio tidak dapat dimuat.</p>'}
-  if(o.say&&!o.audio)h+=sayBtn(o.say);
+  if(o.audio&&!NOAUDIO){var s=srcOf(o.audio);h+=s?'<audio controls preload="auto" src="'+esc(s)+'" style="width:100%;margin:0 0 14px"></audio>':'<p class="hint">Audio tidak dapat dimuat.</p>'}
+  if(o.say&&!o.audio&&!NOAUDIO)h+=sayBtn(o.say);
   if(o.img){var im=srcOf(o.img);if(im)h+='<img class="pic" src="'+esc(im)+'" alt="Gambar soal">'}
   if(o.passage)h+=passHtml(o.passage);
   return h;
 }
 function qMat(q){return matHtml(q.use&&SHARED[q.use])+matHtml(q)}
-function speakSay(txt){
+function speakSay(txt,done){
   speechSynthesis.cancel();
   var vs=(speechSynthesis.getVoices()||[]).filter(function(v){return /^ja/i.test(v.lang)}),segs=[],re=/(男|女)[：:]/g,last=0,spk="n",m;
   while((m=re.exec(txt))){var s=txt.slice(last,m.index).trim();if(s)segs.push([spk,s]);spk=m[1]==="男"?"m":"f";last=re.lastIndex}
   var tl=txt.slice(last).trim();if(tl)segs.push([spk,tl]);
   var mv=vs.filter(function(v){return /otoya|ichiro|male|男/i.test(v.name)})[0];
   var fv=vs.filter(function(v){return /kyoko|o-ren|haruka|sayaka|female|女/i.test(v.name)})[0]||vs[0];
-  segs.forEach(function(g){
+  if(!segs.length&&done)done();
+  segs.forEach(function(g,gi){
     var u=new SpeechSynthesisUtterance(g[1]);u.lang="ja-JP";u.rate=.88;
     var v=g[0]==="m"?(mv||(vs.length>1?vs[1]:fv)):fv;if(v)u.voice=v;
     u.pitch=g[0]==="m"?0.55:(g[0]==="f"?1.3:1);
+    if(done&&gi===segs.length-1){u.onend=done;u.onerror=done}
     speechSynthesis.speak(u);
   });
 }
@@ -379,7 +387,92 @@ function bindSay(){
     speakSay(sayList[+b.dataset.k]);
   }});
 }
+var NOAUDIO=false,CURAUD=null,FLAGS=[],FLAGKEY="";
+var JSEC={moji:"文字と語彙",kaiwa:"会話と表現",chokai:"聴解",dokkai:"読解",bunpou:"文法",lain:"Lain"};
+var MAXPLAY=2;
+function plKey(i){return "jft_pl_"+skey+"_"+i}
+function getPl(i){var v=parseInt(lsGet(plKey(i)),10);return isNaN(v)?0:v}
+function secList(){
+  var o=[];
+  QUESTIONS.forEach(function(q,i){var s=secOf(q)||"lain";if(!o.length||o[o.length-1].s!==s)o.push({s:s,from:i})});
+  return o;
+}
+function stopAudio(){
+  try{speechSynthesis.cancel()}catch(e){}
+  if(CURAUD){try{CURAUD.pause()}catch(e){}CURAUD=null}
+}
+function audioOf(q){
+  var sh=(q.use&&SHARED[q.use])||{};
+  return {src:srcOf(q.audio||sh.audio||""),has:!!(q.audio||sh.audio),say:q.say||sh.say||""};
+}
+function playCtl(q,i){
+  var a=audioOf(q);
+  if(!a.has&&!a.say)return "";
+  var left=Math.max(0,MAXPLAY-getPl(i));
+  return '<div class="audbox"><button class="btn" id="jplay"'+(left?'':' disabled')+'>▶ Putar audio</button><span class="hint" style="margin:0" id="jleft">Sisa putar: '+left+'× (maksimal '+MAXPLAY+'×)</span></div>';
+}
+function jgrid(){
+  var secs=secList(),h="";
+  secs.forEach(function(x,k){
+    var to=k+1<secs.length?secs[k+1].from:QUESTIONS.length;
+    h+='<p class="hint" style="margin:12px 0 4px">'+esc(JSEC[x.s]||x.s)+'</p><div class="grid" style="margin-top:0">';
+    for(var i=x.from;i<to;i++)h+='<button class="dot'+(ans[i]>=0?' done':'')+(FLAGS[i]?' flag':'')+(i===cur?' cur':'')+'" data-i="'+i+'" aria-label="Soal '+(i+1)+'">'+(i+1)+'</button>';
+    h+='</div>';
+  });
+  return h;
+}
+function saveFlags(){lsSet("jft_flag_"+skey,JSON.stringify(FLAGS))}
+function renderJFT(){
+  stopAudio();
+  if(FLAGKEY!==skey){FLAGKEY=skey;try{FLAGS=JSON.parse(lsGet("jft_flag_"+skey))||[]}catch(e){FLAGS=[]}}
+  var q=QUESTIONS[cur],secs=secList(),cs=secOf(q)||"lain",h="";
+  h+='<div class="bar"><span class="sec">'+esc(ex.title)+'</span><span id="t" class="timer'+(left<300?" low":"")+'">'+fmt(left)+'</span></div>';
+  h+='<div class="tabs">'+secs.map(function(x){return '<button class="tab'+(x.s===cs?' on':'')+'" data-f="'+x.from+'">'+esc(JSEC[x.s]||x.s)+'</button>'}).join("")+'</div>';
+  h+='<div class="card"><div class="bar" style="margin-bottom:8px"><span class="hint" style="margin:0">'+esc(JSEC[cs]||"")+' · Soal '+(cur+1)+' / '+QUESTIONS.length+'</span><button class="btn ghost sm" id="flg">'+(FLAGS[cur]?'★ Ditandai':'☆ Tandai')+'</button></div>';
+  NOAUDIO=true;try{h+=qMat(q)}finally{NOAUDIO=false}
+  h+=playCtl(q,cur);
+  h+='<p class="q" style="white-space:pre-line">'+esc(q.q)+'</p>';
+  h+=q.o.map(function(o,i){return '<button class="opt'+(ans[cur]===i?' sel':'')+'" data-i="'+i+'">'+(i+1)+'. '+esc(o)+'</button>'}).join("");
+  h+='<div class="nav"><button class="btn ghost" id="prev"'+(cur===0?' disabled':'')+'>Sebelumnya</button>';
+  h+=cur===QUESTIONS.length-1?'<button class="btn" id="chk">Periksa jawaban</button>':'<button class="btn" id="next">Berikutnya</button>';
+  h+='</div></div>'+jgrid();
+  app.innerHTML=h;
+  [].forEach.call(document.querySelectorAll(".tab"),function(b){b.onclick=function(){cur=+b.dataset.f;renderJFT()}});
+  [].forEach.call(document.querySelectorAll(".dot"),function(b){b.onclick=function(){cur=+b.dataset.i;renderJFT()}});
+  [].forEach.call(document.querySelectorAll(".opt"),function(b){b.onclick=function(){ans[cur]=+b.dataset.i;if(skey)lsSet("jft_ans_"+skey,JSON.stringify(ans));renderJFT()}});
+  $("flg").onclick=function(){FLAGS[cur]=!FLAGS[cur];saveFlags();renderJFT()};
+  $("prev").onclick=function(){cur--;renderJFT()};
+  var n=$("next");if(n)n.onclick=function(){cur++;renderJFT()};
+  var c=$("chk");if(c)c.onclick=renderJFTReview;
+  var pb=$("jplay");
+  if(pb)pb.onclick=function(){
+    var used=getPl(cur);if(used>=MAXPLAY)return;
+    lsSet(plKey(cur),String(used+1));
+    var a=audioOf(QUESTIONS[cur]),idx=cur,self=this;
+    $("jleft").textContent="Sisa putar: "+Math.max(0,MAXPLAY-used-1)+"× (maksimal "+MAXPLAY+"×)";
+    self.disabled=true;
+    var fin=function(){var b=$("jplay");if(b&&cur===idx&&getPl(idx)<MAXPLAY)b.disabled=false};
+    if(a.has&&a.src){CURAUD=new Audio(a.src);CURAUD.onended=fin;CURAUD.onerror=fin;CURAUD.play().catch(fin)}
+    else if(a.say){
+      if(!("speechSynthesis" in window)){alert("Perangkat ini tidak mendukung suara bawaan.");fin();return}
+      speakSay(a.say,fin);
+    }else fin();
+  };
+}
+function renderJFTReview(){
+  stopAudio();
+  var un=[],fl=[];
+  QUESTIONS.forEach(function(q,i){if(ans[i]<0)un.push(i+1);if(FLAGS[i])fl.push(i+1)});
+  app.innerHTML='<div class="bar"><span class="sec">'+esc(ex.title)+'</span><span id="t" class="timer'+(left<300?" low":"")+'">'+fmt(left)+'</span></div>'
+   +'<div class="card"><h1>Periksa jawaban</h1><p><strong>Belum dijawab:</strong> '+(un.length?un.join(", "):"tidak ada")+'</p><p><strong>Ditandai untuk dicek:</strong> '+(fl.length?fl.join(", "):"tidak ada")+'</p>'
+   +'<p class="hint">Ketuk nomor soal di bawah untuk kembali ke soal itu.</p>'
+   +'<div class="stack"><button class="btn ghost" id="jback">Kembali ke soal</button><button class="btn" id="jend">Akhiri ujian</button></div></div>'+jgrid();
+  [].forEach.call(document.querySelectorAll(".dot"),function(b){b.onclick=function(){cur=+b.dataset.i;renderJFT()}});
+  $("jback").onclick=function(){renderJFT()};
+  $("jend").onclick=function(){if(confirm("Akhiri ujian sekarang? Jawaban tidak bisa diubah lagi."))finish()};
+}
 function renderQ(){
+  if(ex&&ex.scheme==="jft"){renderJFT();return}
   var q=QUESTIONS[cur],h='';sayList=[];
   h+='<div class="bar"><span class="sec">'+esc(q.type)+'</span><span id="t" class="timer'+(left<300?" low":"")+'">'+fmt(left)+'</span></div>';
   h+='<div class="card"><p class="hint">'+esc(ex.title)+' · Soal '+(cur+1)+' dari '+QUESTIONS.length+'</p>';
