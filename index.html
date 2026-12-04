@@ -77,6 +77,12 @@ td.cd{font-weight:700;letter-spacing:.08em;user-select:all}
 .big{font-size:2.2rem;font-weight:700;letter-spacing:.15em;text-align:center;color:var(--red-d);background:var(--red-soft);border-radius:10px;padding:14px;margin:14px 0 6px;user-select:all}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 code{background:var(--red-soft);padding:1px 6px;border-radius:4px}
+#wm{position:fixed;inset:0;z-index:50;pointer-events:none;overflow:hidden}
+#wm span{position:absolute;white-space:nowrap;font-size:15px;font-weight:700;color:rgba(0,0,0,.09);transform:rotate(-24deg);user-select:none}
+body.exam,body.exam *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body.exam input,body.exam textarea{-webkit-user-select:text;user-select:text}
+body.shot #app{visibility:hidden}
+@media print{body.exam #app{display:none!important}body.exam:before{content:"Mencetak tidak diizinkan";font-size:24px}}
 </style>
 </head>
 <body>
@@ -87,7 +93,7 @@ code{background:var(--red-soft);padding:1px 6px;border-radius:4px}
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script>
 // ====== PENGATURAN ======
-var LPK_NAME = "AKAMARU"; // ganti dengan nama LPK
+var LPK_NAME = "Nama LPK Anda"; // ganti dengan nama LPK
 var FIREBASE_CONFIG = {apiKey:"AIzaSyAeg7_J99cP8TcosS-6QzH79j9uFxNGs3s", authDomain:"jft-test-f8e88.firebaseapp.com", projectId:"jft-test-f8e88", appId:"1:450052692620:web:79663d25f60e386c8079a9"};
 var ADMIN_NAME = "admin"; // harus sama dengan email admin di Rules (admin@jft.app)
 var DEFAULT_DURATION = 120; // menit, maksimal 125
@@ -115,6 +121,7 @@ var SAMPLE = {
 // ============================================
 var app=document.getElementById("app");
 var QUESTIONS=[],SHARED={},EXAMS=[],ex=null,gid="",skey=null,media={},sayList=[],RES=null,cinfo={},gAt=0;
+var leaves=0,examOn=false;
 var ans=[],cur=0,left=0,tick=null,finished=false,savedMsg="",auth,db,user=null;
 
 function $(id){return document.getElementById(id)}
@@ -210,6 +217,7 @@ function byFolder(list){
   return o.map(function(f){return {f:f,items:g[f]}});
 }
 function menu(){
+  wm(false);
   clearInterval(tick);
   if(isAdmin()){adminMenu();return}
   box('<p class="hint">Halo,</p><h1>'+esc(myName())+'</h1><div id="rs"></div>'
@@ -318,6 +326,22 @@ function preload(){
     });
   }));
 }
+function wm(on){
+  var o=$("wm");if(o)o.remove();
+  examOn=!!on;document.body.classList.toggle("exam",!!on);
+  if(!on)return;
+  var t=esc((myName()||"")+" · "+(uname()||"")),d=document.createElement("div");d.id="wm";
+  var h="",x,y;for(y=-40;y<window.innerHeight+160;y+=90)for(x=-60;x<window.innerWidth+260;x+=250)h+='<span style="left:'+(x+((y/90)%2?110:0))+'px;top:'+y+'px">'+t+'</span>';
+  d.innerHTML=h;document.body.appendChild(d);
+}
+(function(){
+  function leave(){if(examOn&&!finished)leaves++}
+  document.addEventListener("visibilitychange",function(){if(document.hidden)leave()});
+  window.addEventListener("blur",function(){if(!document.hidden)leave()});
+  ["contextmenu","copy","cut","dragstart","selectstart"].forEach(function(ev){document.addEventListener(ev,function(e){if(examOn){var t=e.target&&e.target.tagName;if(t==="INPUT"||t==="TEXTAREA")return;e.preventDefault()}})});
+  document.addEventListener("keydown",function(e){if(!examOn)return;var k=(e.key||"").toLowerCase();if(e.key==="PrintScreen"||((e.ctrlKey||e.metaKey)&&(k==="p"||k==="s"||k==="c"||k==="u"))||e.key==="F12")e.preventDefault()});
+  document.addEventListener("keyup",function(e){if(examOn&&e.key==="PrintScreen"){try{navigator.clipboard.writeText("")}catch(x){}document.body.classList.add("shot");setTimeout(function(){document.body.classList.remove("shot")},1500);leaves++}});
+})();
 function startExam(atMs){
   box('<p class="hint">Memuat soal dan media...</p>');
   db.collection("exams").doc(ex.id).collection("private").doc("q").get().then(function(s){
@@ -332,7 +356,7 @@ function startExam(atMs){
     skey=atMs?gid+"_"+atMs:null;gAt=atMs;
     ans=QUESTIONS.map(function(){return -1});
     if(skey){try{var sv=JSON.parse(lsGet("jft_ans_"+skey));if(sv&&sv.length===ans.length)ans=sv}catch(e){}}
-    cur=0;finished=false;savedMsg=atMs?"Menyimpan nilai...":"Mode percobaan admin: nilai tidak disimpan.";
+    cur=0;finished=false;leaves=0;wm(true);savedMsg=atMs?"Menyimpan nilai...":"Mode percobaan admin: nilai tidak disimpan.";
     clearInterval(tick);
     tick=setInterval(function(){left--;var t=$("t");if(t){t.textContent=fmt(left);t.className="timer"+(left<300?" low":"")}if(left<=0)finish()},1000);
     renderQ();
@@ -543,7 +567,7 @@ function finish(){
   if(skey)lsSet("jft_done_"+skey,"1");
   renderResult();
   if(!skey)return;
-  db.collection("results").add({uid:user.uid,name:myName(),username:uname(),exam:ex.id,folder:ex.folder||"",code:cinfo.code||"",codeLabel:cinfo.label||"",grantAt:gAt,title:ex.title,scheme:ex.scheme||"",score:RES.score,total:RES.max,pct:Math.round(RES.raw/RES.n*100),res:RES.res||"",secs:RES.by,at:ts()})
+  db.collection("results").add({uid:user.uid,name:myName(),username:uname(),exam:ex.id,folder:ex.folder||"",code:cinfo.code||"",codeLabel:cinfo.label||"",grantAt:gAt,title:ex.title,scheme:ex.scheme||"",score:RES.score,total:RES.max,pct:Math.round(RES.raw/RES.n*100),res:RES.res||"",secs:RES.by,at:ts(),leaves:leaves})
     .then(function(){setSaved("Nilai tersimpan.")})
     .catch(function(e){setSaved("Nilai gagal disimpan: "+errMsg(e))});
 }
@@ -793,7 +817,7 @@ function quickDownload(c){
 function recapShow(g,back){
   var rows=g.rows.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
   sub('Kode '+esc(g.code),'<p class="hint">'+esc(g.title||"")+(g.label?' · '+esc(g.label):'')+' · '+rows.length+' peserta</p>'
-    +(rows.length?table(['Nama','Username','Nilai','Hasil','Rincian','Waktu'],rows.map(function(x){return '<tr><td>'+esc(x.name)+'</td><td>'+esc(x.username||"")+'</td><td>'+x.score+'/'+x.total+'</td><td>'+esc(x.res||"-")+'</td><td>'+esc(secText(x.secs))+'</td><td>'+dt(ms(x))+'</td></tr>'}))
+    +(rows.length?table(['Nama','Username','Nilai','Hasil','Rincian','Pindah tab','Waktu'],rows.map(function(x){return '<tr><td>'+esc(x.name)+'</td><td>'+esc(x.username||"")+'</td><td>'+x.score+'/'+x.total+'</td><td>'+esc(x.res||"-")+'</td><td>'+esc(secText(x.secs))+'</td><td>'+(x.leaves||0)+'</td><td>'+dt(ms(x))+'</td></tr>'}))
     +'<div class="stack"><button class="btn" id="dx">Unduh Excel (.xlsx)</button><button class="btn ghost" id="dc">Unduh CSV</button></div><p class="msg" id="msg" role="alert"></p>':'<p>Belum ada peserta yang menyelesaikan ujian dengan kode ini.</p>'),back);
   if(rows.length){$("dx").onclick=function(){download(g,rows,"xlsx")};$("dc").onclick=function(){download(g,rows,"csv")}}
 }
@@ -809,9 +833,9 @@ function saveBlob(blob,name){
   setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);
 }
 function download(g,rows,type){
-  var data=[["No","Nama lengkap","Username","Ujian","Kode","Catatan","Skor","Skor maksimal","Hasil","Persen benar","Moji-Goi","Bunpou","Dokkai","Chokai","Kaiwa","Waktu selesai"]].concat(rows.map(function(x,i){
+  var data=[["No","Nama lengkap","Username","Ujian","Kode","Catatan","Skor","Skor maksimal","Hasil","Persen benar","Moji-Goi","Bunpou","Dokkai","Chokai","Kaiwa","Pindah tab","Waktu selesai"]].concat(rows.map(function(x,i){
     var s=x.secs||{};function sc(k){return s[k]?s[k].c+"/"+s[k].t:""}
-    return [i+1,x.name,x.username||"",x.title||x.exam,x.code||"",x.codeLabel||"",x.score,x.total,x.res||"",x.pct,sc("moji"),sc("bunpou"),sc("dokkai"),sc("chokai"),sc("kaiwa"),dt(ms(x))];
+    return [i+1,x.name,x.username||"",x.title||x.exam,x.code||"",x.codeLabel||"",x.score,x.total,x.res||"",x.pct,sc("moji"),sc("bunpou"),sc("dokkai"),sc("chokai"),sc("kaiwa"),x.leaves||0,dt(ms(x))];
   }));
   var fn="nilai_"+(slug(g.title)||"ujian")+"_"+(String(g.code).replace(/[^A-Za-z0-9]/g,"")||"semua");
   if(type==="csv"){
